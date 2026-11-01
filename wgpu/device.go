@@ -1,6 +1,7 @@
 package wgpu
 
 import (
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -87,11 +88,12 @@ func (a *Adapter) requestDevice(options *DeviceDescriptor, pump func() bool) (*D
 		return nil, &WGPUError{Op: "RequestDevice", Message: "adapter is nil or released"}
 	}
 
-	// The native Hike/SXSO callback writes this fixed-layout state block. It
-	// does not enter the Go runtime, so no syscall.NewCallback is involved.
-	// Keep callback userdata on the heap so native event dispatch cannot retain
-	// a Go stack slot while the runtime is handling Windows callbacks.
+	// The callback writes this fixed-layout state block; Go reads it after
+	// ProcessEvents returns. Keep its userdata pinned while native code retains it.
 	callbackState := new(wgpunative.RequestDeviceCallbackState)
+	var callbackStatePinner runtime.Pinner
+	callbackStatePinner.Pin(callbackState)
+	defer callbackStatePinner.Unpin()
 
 	// Convert Go-idiomatic descriptor to wire format.
 	var optionsPtr uintptr
@@ -118,14 +120,14 @@ func (a *Adapter) requestDevice(options *DeviceDescriptor, pump func() bool) (*D
 		// Deliver the callback from the originating instance's ProcessEvents
 		// call, never from an arbitrary native thread.
 		Mode:      CallbackModeAllowProcessEvents,
-		Callback:  wgpunative.RequestDeviceCallbackPtr(),
+		Callback:  requestDeviceCallbackPtr(),
 		Userdata1: uintptr(unsafe.Pointer(callbackState)),
 		Userdata2: 0,
 	}
 
 	// Call wgpuAdapterRequestDevice
 	adapterHandle := a.handle
-	 wgpunative.AdapterRequestDeviceABI(
+	wgpunative.AdapterRequestDeviceABI(
 		nativeBytePtr(adapterHandle),
 		nativeBytePtr(optionsPtr),
 		wgpunative.CallbackInfoWire{

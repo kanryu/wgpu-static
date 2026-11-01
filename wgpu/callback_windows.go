@@ -5,6 +5,8 @@ package wgpu
 import (
 	"sync"
 	"syscall"
+
+	"github.com/kanryu/wgpu-static/internal/wgpunative"
 )
 
 var callbackCompileMu sync.Mutex
@@ -16,3 +18,6 @@ func newCallback(fn any) uintptr {
 	defer callbackCompileMu.Unlock()
 	return syscall.NewCallback(fn)
 }
+
+func requestAdapterCallbackPtr() uintptr { return wgpunative.RequestAdapterCallbackPtr() }
+func requestDeviceCallbackPtr() uintptr  { return wgpunative.RequestDeviceCallbackPtr() }

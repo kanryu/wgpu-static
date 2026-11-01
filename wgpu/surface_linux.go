@@ -50,15 +50,16 @@ func (inst *Instance) CreateSurfaceFromXlibWindow(display uintptr, window uint64
 	}
 
 	handle := wgpunative.InstanceCreateSurface(
-		inst.handle,
-		uintptr(unsafe.Pointer(&desc)),
+		nativeBytePtr(inst.handle),
+		nativeBytePtr(uintptr(unsafe.Pointer(&desc))),
 	)
-	if handle == 0 {
+	if handle == nil {
 		return nil, &WGPUError{Op: "CreateSurface", Message: "failed to create surface"}
 	}
 
-	trackResource(handle, "Surface")
-	return &Surface{handle: handle}, nil
+	native := nativeHandle(handle)
+	trackResource(native, "Surface")
+	return &Surface{handle: native}, nil
 }
 
 // CreateSurfaceFromWaylandSurface creates a surface from a Wayland surface.
@@ -89,13 +90,14 @@ func (inst *Instance) CreateSurfaceFromWaylandSurface(display, surface uintptr) 
 	}
 
 	handle := wgpunative.InstanceCreateSurface(
-		inst.handle,
-		uintptr(unsafe.Pointer(&desc)),
+		nativeBytePtr(inst.handle),
+		nativeBytePtr(uintptr(unsafe.Pointer(&desc))),
 	)
-	if handle == 0 {
+	if handle == nil {
 		return nil, &WGPUError{Op: "CreateSurface", Message: "failed to create surface"}
 	}
 
-	trackResource(handle, "Surface")
-	return &Surface{handle: handle}, nil
+	native := nativeHandle(handle)
+	trackResource(native, "Surface")
+	return &Surface{handle: native}, nil
 }

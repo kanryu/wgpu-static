@@ -1,6 +1,7 @@
 package wgpu
 
 import (
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -123,11 +124,12 @@ func (i *Instance) requestAdapter(options *RequestAdapterOptions, pump func() bo
 		return nil, &WGPUError{Op: "RequestAdapter", Message: "instance is nil or released"}
 	}
 
-	// The callback is a native Hike/SXSO C-ABI entry. It writes this fixed
-	// layout state block; Go reads it after ProcessEvents returns.
-	// Keep callback userdata on the heap so native event dispatch cannot retain
-	// a Go stack slot while the runtime is handling Windows callbacks.
+	// The callback writes this fixed-layout state block; Go reads it after
+	// ProcessEvents returns. Keep its userdata pinned while native code retains it.
 	callbackState := new(wgpunative.RequestAdapterCallbackState)
+	var callbackStatePinner runtime.Pinner
+	callbackStatePinner.Pin(callbackState)
+	defer callbackStatePinner.Unpin()
 
 	// Convert Go-idiomatic options to wire format.
 	var optionsPtr uintptr
@@ -152,7 +154,7 @@ func (i *Instance) requestAdapter(options *RequestAdapterOptions, pump func() bo
 		// This keeps the callback on the requesting goroutine while the
 		// Windows x64 trampoline ABI is being normalized.
 		Mode:      uintptr(CallbackModeAllowProcessEvents),
-		Callback:  wgpunative.RequestAdapterCallbackPtr(),
+		Callback:  requestAdapterCallbackPtr(),
 		Userdata1: uintptr(unsafe.Pointer(callbackState)),
 		Userdata2: 0,
 	}
