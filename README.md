@@ -43,9 +43,10 @@ Go application
     │       └── Hike declarations and native symbol stubs
     │
     └── internal/wgpunative_native
-            └── wgpunative_native_windows_amd64.syso
+            ├── wgpunative_native_windows_amd64.syso
+            └── wgpunative_native_linux_amd64.syso
                     │
-                    └── libwgpu_native.a
+                    └── platform-specific libwgpu_native.a
                             │
                             └── Rust wgpu-native v29.0.1.1
 ```
@@ -53,8 +54,10 @@ Go application
 The native repository is registered as the `third_party/wgpu-native` Git
 submodule and is fixed to tag `v29.0.1.1`. Its Cargo configuration produces a
 static library in addition to the shared-library target. The resulting archive
-is copied into `internal/wgpunative_native` with the `.syso` extension so that
-the Go linker can include it in a Windows amd64 executable.
+is copied into `internal/wgpunative_native` with a platform-specific `.syso`
+extension so that the Go linker can include it in a Windows or Linux amd64
+executable. The Windows and Linux archives are built for their respective
+targets and are not interchangeable.
 
 ## Features
 
@@ -65,19 +68,23 @@ the Go linker can include it in a Windows amd64 executable.
 | Static native archive | Links the Rust `wgpu-native` archive through a Go `.syso` object |
 | Hike interface | Provides native declarations in `internal/wgpunative/wgpunative.go.hike` |
 | Pinned native version | Uses `wgpu-native` tag `v29.0.1.1` |
-| Windows triangle example | Includes a native Win32 event loop and a WGSL triangle renderer |
+| Supported platforms | Windows amd64 and Linux amd64 |
+| Triangle examples | Native Win32 and X11 event loops with a WGSL triangle renderer |
 
 ## Requirements
 
 - Go 1.25 or later
 - Rust stable toolchain
-- `x86_64-pc-windows-gnullvm` Rust target
-- MSYS2 UCRT64 clang and lld on Windows
+- Rust targets `x86_64-pc-windows-gnullvm` and `x86_64-unknown-linux-gnu`
+- MSYS2 UCRT64 clang and lld to build the Windows archive
+- X11 development libraries to build and run Linux windowed examples
+- cgo and a C compiler for Linux static-linking applications
 - Hike compiler when regenerating the Hike interface files
 
-The current native archive build is configured for Windows amd64 and the GNU
-Windows target. The Rust compiler and Cargo must be selected explicitly when
-the MSYS2 installation appears earlier in `PATH` than the Rust installation.
+WGPUStatic supports Windows amd64 and Linux amd64. The repository Makefile
+automates the Windows GNU-target archive build. On Windows, select the Rust
+compiler and Cargo explicitly when the MSYS2 installation appears earlier in
+`PATH` than the Rust installation.
 
 ## Build the native library
 
@@ -137,6 +144,25 @@ Copy-Item `
   internal/wgpunative_native/wgpunative_native_windows_amd64.syso
 ```
 
+### Linux amd64
+
+Build the Linux release archive from the repository root and copy it to the
+Linux `.syso` carrier:
+
+```sh
+rustup target add x86_64-unknown-linux-gnu
+cargo build \
+  --manifest-path third_party/wgpu-native/Cargo.toml \
+  --release \
+  --target x86_64-unknown-linux-gnu
+cp third_party/wgpu-native/target/x86_64-unknown-linux-gnu/release/libwgpu_native.a \
+  internal/wgpunative_native/wgpunative_native_linux_amd64.syso
+```
+
+The Linux archive links system libraries (`libm`, `libdl`, and `libpthread`)
+through the package's cgo linker flags. Linux windowed examples also require
+X11 development libraries and an active X display.
+
 ## Examples
 
 ### Simple link check
@@ -165,6 +191,15 @@ go run .
 The example uses the repository's statically linked native archive through the
 `.syso` carrier; it does not load `wgpu_native.dll` at runtime.
 
+On Linux amd64, the same example uses X11. From `examples/triangle`, run:
+
+```sh
+go run .
+```
+
+It requires the Linux archive above, cgo, X11 development libraries, and an
+active X display.
+
 ## Static linking status
 
 The Rust archive and the `.syso` carrier are part of the static-link path. The
@@ -183,7 +218,7 @@ wgpu/                           Go WebGPU binding based on the FFI project
 internal/wgpunative/            Hike native interface declarations
 internal/wgpunative_native/     Static archive carrier and link flags
 examples/simple/                Static-link smoke test
-examples/triangle/              Win32 WGPU triangle example
+examples/triangle/              Windows and Linux WGPU triangle examples
 ```
 
 ## License
